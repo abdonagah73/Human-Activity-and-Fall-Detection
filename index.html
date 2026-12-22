@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Guardian — AI Fall Detection & Activity Monitoring</title>
+  <style>
+    :root { --bg:#F7F8FA; --card:#FFF; --primary:#527A78; --text:#263238; --muted:#84909A; --ok:#5A9B78; --danger:#D96B6B; --border:#E5EAF0; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:1100px; margin:0 auto; padding:22px 18px 40px; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px; }
+    .brand h1 { margin:0; font-size:1.5rem; }
+    .brand p { margin:2px 0 0; color:var(--muted); font-size:0.9rem; }
+    .pill { display:inline-flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--border); padding:7px 14px; border-radius:999px; font-size:0.86rem; font-weight:600; }
+    .dot { width:9px; height:9px; border-radius:50%; background:var(--danger); }
+    .dot.on { background:var(--ok); }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .span2 { grid-column:1 / -1; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px 20px; }
+    .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+    .head h2 { margin:0; font-size:1rem; }
+    .tag { background:#EEF3F3; color:var(--primary); padding:3px 10px; border-radius:999px; font-size:0.78rem; font-weight:600; }
+    .big { font-size:1.75rem; font-weight:700; color:var(--primary); margin:4px 0; }
+    .muted { color:var(--muted); font-size:0.86rem; }
+    .bar { height:8px; background:#EBF0F4; border-radius:999px; overflow:hidden; margin-top:8px; }
+    .fill { height:100%; width:0%; background:var(--primary); transition:width .2s; }
+    .alert { border-color:var(--danger); background:#FFF6F6; }
+    .alert .big { color:var(--danger); }
+    .sensors { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin-top:10px; }
+    .sums { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:10px; }
+    .tile { background:#F8FAFC; border:1px solid var(--border); border-radius:10px; padding:10px; }
+    .tile small { color:var(--muted); display:block; font-size:0.78rem; }
+    .tile b { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+    .sums .tile { background:#F1F6F6; }
+    .hist { list-style:none; margin:0; padding:0; max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+    .hist li { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border:1px solid var(--border); border-radius:10px; font-size:0.9rem; }
+    .hist li.fall { border-color:#F2B8B8; background:#FFF6F6; color:var(--danger); }
+    .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    select, button { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--border); background:#FFF; }
+    select { flex:1; min-width:180px; }
+    button { cursor:pointer; font-weight:600; }
+    .btn-main { background:var(--primary); color:#FFF; border-color:var(--primary); }
+    .btn-danger { border-color:var(--danger); color:var(--danger); display:none; margin-top:10px; }
+    .sys { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size:0.9rem; }
+    @media (max-width:860px) { .grid,.sensors,.sums { grid-template-columns:1fr 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Guardian</h1>
+      <p>AI Fall Detection &amp; Activity Monitoring</p>
+    </div>
+    <div class="pill"><span id="dot" class="dot"></span><span id="hw-pill">ESP32 Disconnected</span></div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <div class="head"><h2>Current Activity</h2><span class="tag">ESP32 Live</span></div>
+      <div id="activity" class="big">Waiting for ESP32</div>
+      <div id="updated" class="muted">Connect ESP32 to begin classification.</div>
+      <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:0.86rem;">
+        <span class="muted">Model Confidence</span><b id="conf">--%</b>
+      </div>
+      <div class="bar"><div id="conf-fill" class="fill"></div></div>
+    </section>
+
+    <section class="card" id="fall-card">
+      <div class="head"><h2>Fall Detection Status</h2><span id="risk" class="tag">Risk: 0.0%</span></div>
+      <div id="fall-title" class="big" style="font-size:1.35rem;color:var(--ok);">Normal</div>
+      <div id="fall-desc" class="muted">No fall signature detected in the current motion window.</div>
+      <button id="ack-btn" class="btn-danger" onclick="ackFall()">Acknowledge Alert</button>
+    </section>
+
+    <section class="card span2">
+      <div class="head"><h2>ESP32 Live Sensor Counters</h2><span class="muted">MPU6050 USB Serial @ 50 Hz</span></div>
+      <div class="sensors">
+        <div class="tile"><small>Accel X (g)</small><b id="ax">0.000</b></div>
+        <div class="tile"><small>Accel Y (g)</small><b id="ay">0.000</b></div>
+        <div class="tile"><small>Accel Z (g)</small><b id="az">0.000</b></div>
+        <div class="tile"><small>Gyro X (rad/s)</small><b id="gx">0.000</b></div>
+        <div class="tile"><small>Gyro Y (rad/s)</small><b id="gy">0.000</b></div>
+        <div class="tile"><small>Gyro Z (rad/s)</small><b id="gz">0.000</b></div>
+      </div>
+      <div class="sums">
+        <div class="tile"><small>Total Acceleration</small><b id="acc_mag">0.000 g</b></div>
+        <div class="tile"><small>Total Rotation</small><b id="gyro_mag">0.000 rad/s</b></div>
+        <div class="tile"><small>Samples Received</small><b id="samples">0</b></div>
+        <div class="tile"><small>Window Buffer</small><b id="buf">0 / 128</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head"><h2>Activity History</h2><span id="hcount" class="tag">0 events</span></div>
+      <ul id="hist" class="hist"><li class="muted">No predictions recorded yet.</li></ul>
+    </section>
+
+    <section class="card">
+      <div class="head"><h2>ESP32 &amp; Saved Models</h2><span class="tag">Live</span></div>
+      <div class="sys"><span class="muted">Activity Model</span><b>SVM (RBF)</b></div>
+      <div class="sys"><span class="muted">Fall Detector</span><b>XGBoost</b></div>
+      <div class="sys"><span class="muted">ESP32 Connection</span><b id="sys-hw">Disconnected</b></div>
+      <div class="row">
+        <select id="port"></select>
+        <button onclick="loadPorts()">Refresh</button>
+      </div>
+      <div class="row">
+        <button class="btn-main" onclick="connectPort()">Connect ESP32</button>
+        <button onclick="disconnectPort()">Disconnect</button>
+      </div>
+      <p id="msg" class="muted" style="margin:8px 0 0;"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadPorts() {
+  const res = await fetch("/api/ports");
+  const data = await res.json();
+  $("port").innerHTML = '<option value="">Auto-detect ESP32</option>' +
+    data.ports.map(p => `<option value="${p.device}">${p.device} — ${p.desc}</option>`).join("");
+}
+
+async function connectPort() {
+  $("msg").textContent = "Connecting to ESP32...";
+  try {
+    const res = await fetch("/api/connect", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({port: $("port").value || null})
+    });
+    const r = await res.json();
+    $("msg").textContent = res.ok ? `Connected to ${r.port}. Reading 50 Hz stream...` : (r.detail || "Connection failed.");
+  } catch (_) {
+    $("msg").textContent = "Backend server unreachable.";
+  }
+}
+
+async function disconnectPort() {
+  await fetch("/api/disconnect", {method: "POST"});
+  $("msg").textContent = "ESP32 disconnected.";
+}
+
+async function ackFall() {
+  await fetch("/api/fall/acknowledge", {method: "POST"});
+}
+
+setInterval(async () => {
+  try {
+    const d = await (await fetch("/api/live")).json();
+    $("dot").className = d.connected ? "dot on" : "dot";
+    $("hw-pill").textContent = d.connected ? `ESP32 Connected (${d.port})` : "ESP32 Disconnected";
+    $("sys-hw").textContent = d.connected ? `Connected on ${d.port}` : (d.error || "Disconnected");
+    $("activity").textContent = d.activity;
+    $("updated").textContent = d.updated_at ? `Updated ${d.updated_at}` : "Connect ESP32 to begin classification.";
+    $("conf").textContent = d.updated_at ? `${d.confidence}%` : "--%";
+    $("conf-fill").style.width = `${d.confidence}%`;
+    $("risk").textContent = `Risk: ${d.fall_risk}%`;
+
+    $("fall-card").classList.toggle("alert", d.fall_alert);
+    $("fall-title").textContent = d.fall_alert ? "Possible Fall Detected" : "Normal";
+    $("fall-title").style.color = d.fall_alert ? "var(--danger)" : "var(--ok)";
+    $("fall-desc").textContent = d.fall_alert ? "High-impact fall detected! Click Acknowledge to clear." : "No fall signature detected in the current motion window.";
+    $("ack-btn").style.display = d.fall_alert ? "inline-block" : "none";
+
+    ["ax","ay","az","gx","gy","gz"].forEach(k => $(k).textContent = Number(d[k]).toFixed(3));
+    $("acc_mag").textContent = `${Number(d.acc_mag).toFixed(3)} g`;
+    $("gyro_mag").textContent = `${Number(d.gyro_mag).toFixed(3)} rad/s`;
+    $("samples").textContent = d.samples;
+    $("buf").textContent = `${d.buffer} / 128`;
+
+    $("hcount").textContent = `${d.history.length} events`;
+    if (d.history.length) {
+      $("hist").innerHTML = d.history.map(h =>
+        `<li class="${h.fall ? 'fall' : ''}"><span><b>${h.activity}</b><br><small class="muted">${h.time}</small></span><b>${h.confidence}%</b></li>`
+      ).join("");
+    }
+  } catch (_) {}
+}, 250);
+
+loadPorts();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+pyserial
+pydantic
+numpy
+scipy
+scikit-learn
+xgboost
+joblib
