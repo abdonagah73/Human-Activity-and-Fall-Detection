@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Guardian AI Fall Detection and Human Activity Recognition monitoring dashboard for live ESP32 and MPU6050 sensors." />
+  <title>Guardian — AI Fall Detection &amp; Activity Monitoring</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23527A78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3Cpath d='M8.5 12.5l2.2 2.2 4.8-4.8'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="/static/script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <div class="app-shell">
+    <!-- 1. Centered Project Title Header -->
+    <header class="top-header">
+      <div class="brand-center">
+        <div class="brand-title-row">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="M8.5 12.5l2.2 2.2 4.8-4.8"/>
+            </svg>
+          </div>
+          <h1 class="brand-title">Guardian</h1>
+        </div>
+        <p class="brand-subtitle">AI Fall Detection &amp; Activity Monitoring</p>
+      </div>
+    </header>
+
+    <main id="main" class="dashboard-grid">
+      <!-- 2. Current Activity -->
+      <section class="card card-activity" aria-labelledby="heading-activity">
+        <div class="card-header">
+          <h2 id="heading-activity" class="card-title">Current Activity</h2>
+          <span id="activity-hw-badge" class="badge-subtle">ESP32 Live</span>
+        </div>
+        <div class="activity-body">
+          <div class="activity-main">
+            <span id="current-activity" class="activity-name" aria-live="polite">Waiting for ESP32</span>
+            <span id="activity-timestamp" class="muted-meta">Connect ESP32 to begin classification.</span>
+          </div>
+          <div class="confidence-block">
+            <div class="confidence-row">
+              <span class="label-sm">Model Confidence</span>
+              <span id="activity-confidence" class="tabular-value">--%</span>
+            </div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Activity recognition confidence" id="confidence-track">
+              <div class="progress-fill" id="confidence-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Fall Detection Status -->
+      <section class="card card-fall" id="fall-card" aria-labelledby="heading-fall">
+        <div class="card-header">
+          <h2 id="heading-fall" class="card-title">Fall Detection Status</h2>
+          <span id="fall-prob-pill" class="badge-subtle tabular-value">Risk: 0.0%</span>
+        </div>
+        <div class="fall-body" id="fall-alert-region" role="status" aria-live="polite">
+          <div class="fall-status-row">
+            <div class="fall-icon-wrap status-normal" id="fall-icon-wrap" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M9 12l2 2 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <div id="fall-status-label" class="fall-status-title">Normal</div>
+              <p id="fall-status-desc" class="muted-meta">
+                No fall signature detected in the current motion window.
+              </p>
+            </div>
+          </div>
+          <div class="fall-actions">
+            <span id="fall-debounce-note" class="muted-meta">Single-alert debounce active (10s cooldown)</span>
+            <button type="button" id="acknowledge-btn" class="btn btn-danger-outline hidden">
+              Acknowledge Alert
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Live ESP32 Sensor Counters (No Chart / No Simulation) -->
+      <section class="card card-sensors span-2" aria-labelledby="heading-sensors">
+        <div class="card-header">
+          <div>
+            <h2 id="heading-sensors" class="card-title">ESP32 Live Sensor Counters</h2>
+            <p class="muted-meta">Direct MPU6050 readings over USB Serial @ 50 Hz</p>
+          </div>
+          <div class="hw-indicator" id="hw-indicator">
+            <span class="status-dot dot-danger" id="hw-dot" aria-hidden="true"></span>
+            <span id="hw-status-text">ESP32 Disconnected</span>
+          </div>
+        </div>
+
+        <div class="sensor-cards-grid">
+          <div class="sensor-tile">
+            <span class="sensor-axis">Accel X</span>
+            <span id="val-ax" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">g</span>
+          </div>
+          <div class="sensor-tile">
+            <span class="sensor-axis">Accel Y</span>
+            <span id="val-ay" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">g</span>
+          </div>
+          <div class="sensor-tile">
+            <span class="sensor-axis">Accel Z</span>
+            <span id="val-az" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">g</span>
+          </div>
+          <div class="sensor-tile">
+            <span class="sensor-axis">Gyro X</span>
+            <span id="val-gx" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">rad/s</span>
+          </div>
+          <div class="sensor-tile">
+            <span class="sensor-axis">Gyro Y</span>
+            <span id="val-gy" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">rad/s</span>
+          </div>
+          <div class="sensor-tile">
+            <span class="sensor-axis">Gyro Z</span>
+            <span id="val-gz" class="sensor-val tabular-value">0.000</span>
+            <span class="sensor-unit">rad/s</span>
+          </div>
+        </div>
+
+        <div class="counters-summary-grid">
+          <div class="counter-box">
+            <span class="sensor-axis">Total Acceleration</span>
+            <span id="val-acc-mag" class="counter-val tabular-value">0.000 <small>g</small></span>
+          </div>
+          <div class="counter-box">
+            <span class="sensor-axis">Total Rotation</span>
+            <span id="val-gyro-mag" class="counter-val tabular-value">0.000 <small>rad/s</small></span>
+          </div>
+          <div class="counter-box">
+            <span class="sensor-axis">Samples Received</span>
+            <span id="val-samples-count" class="counter-val tabular-value">0</span>
+          </div>
+          <div class="counter-box">
+            <span class="sensor-axis">Window Buffer</span>
+            <span id="val-buffer-count" class="counter-val tabular-value">0 / 128</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Activity History -->
+      <section class="card card-history" aria-labelledby="heading-history">
+        <div class="card-header">
+          <h2 id="heading-history" class="card-title">Activity History</h2>
+          <span id="history-count" class="badge-subtle tabular-value">0 events</span>
+        </div>
+        <div class="history-list-wrap">
+          <ul id="history-list" class="history-list">
+            <li class="history-empty">No ESP32 predictions recorded yet.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 6. ESP32 Connection & Trained Models -->
+      <section class="card card-system" aria-labelledby="heading-system">
+        <div class="card-header">
+          <h2 id="heading-system" class="card-title">ESP32 &amp; Saved Models</h2>
+          <span id="sys-backend-pill" class="badge-subtle">Connecting...</span>
+        </div>
+
+        <dl class="sys-info-list">
+          <div class="sys-row">
+            <dt>Activity Model</dt>
+            <dd id="sys-activity-model">Loading...</dd>
+          </div>
+          <div class="sys-row">
+            <dt>Fall Detector</dt>
+            <dd id="sys-fall-model">Loading...</dd>
+          </div>
+          <div class="sys-row">
+            <dt>ESP32 Connection</dt>
+            <dd id="sys-hardware">Disconnected</dd>
+          </div>
+          <div class="sys-row">
+            <dt>Backend Stream</dt>
+            <dd id="sys-backend">Connecting...</dd>
+          </div>
+        </dl>
+
+        <div class="controls-divider"></div>
+
+        <div class="control-block">
+          <label class="label-sm" for="port-select">ESP32 Serial Port (USB 115200 baud)</label>
+          <div class="control-row">
+            <select id="port-select" class="input-select" aria-label="Serial COM port">
+              <option value="">Auto-detect ESP32 port</option>
+            </select>
+            <button type="button" id="refresh-ports-btn" class="btn btn-secondary">Refresh</button>
+          </div>
+          <div class="control-row mode-buttons">
+            <button type="button" id="btn-connect" class="btn btn-primary">Connect ESP32</button>
+            <button type="button" id="btn-disconnect" class="btn btn-secondary">Disconnect</button>
+          </div>
+          <p id="control-feedback" class="muted-meta" aria-live="polite"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
